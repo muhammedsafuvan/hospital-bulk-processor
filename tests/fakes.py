@@ -1,7 +1,6 @@
 from uuid import UUID
 
 from app.domain.batch import RemoteHospital
-
 from app.domain.exceptions import GatewayError
 from app.domain.models import HospitalRow
 

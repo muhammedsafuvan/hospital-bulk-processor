@@ -1,8 +1,8 @@
-from app.repositories.memory import InMemoryBatchRepository
 from httpx import ASGITransport, AsyncClient
 
 from app.api.routes import get_service
 from app.main import app
+from app.repositories.memory import InMemoryBatchRepository
 from app.services.bulk import BulkService
 from tests.fakes import FakeGateway
 

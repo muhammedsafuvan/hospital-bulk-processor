@@ -1,0 +1,19 @@
+services:
+  api:
+    build: .
+    image: hospital-bulk
+    ports:
+      - "8000:8000"
+    environment:
+      BULK_DIRECTORY_API_BASE_URL: ${BULK_DIRECTORY_API_BASE_URL:-https://hospital-directory.onrender.com}
+      BULK_MAX_CONCURRENCY: ${BULK_MAX_CONCURRENCY:-20}
+      BULK_MAX_RETRIES: ${BULK_MAX_RETRIES:-3}
+      BULK_MAX_CSV_ROWS: ${BULK_MAX_CSV_ROWS:-20}
+      BULK_MAX_CSV_BYTES: ${BULK_MAX_CSV_BYTES:-65536}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped

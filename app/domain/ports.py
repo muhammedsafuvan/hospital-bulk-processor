@@ -1,0 +1,16 @@
+from typing import Protocol
+from uuid import UUID
+
+from app.domain.batch import Batch, RemoteHospital
+from app.domain.models import HospitalRow
+
+
+class DirectoryGateway(Protocol):
+    async def create(self, row: HospitalRow, batch_id: UUID) -> int: ...
+    async def list_batch(self, batch_id: UUID) -> list[RemoteHospital]: ...
+    async def activate(self, batch_id: UUID) -> None: ...
+
+
+class BatchRepository(Protocol):
+    def save(self, batch: Batch) -> None: ...
+    def get(self, batch_id: UUID) -> Batch | None: ...

@@ -1,7 +1,6 @@
 from app.domain.batch import BatchStatus
-from app.repositories.memory import InMemoryBatchRepository
-
 from app.domain.models import HospitalRow
+from app.repositories.memory import InMemoryBatchRepository
 from app.services.bulk import BulkService
 from tests.fakes import FakeGateway
 
