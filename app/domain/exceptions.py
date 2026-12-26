@@ -19,3 +19,11 @@ class BatchNotFoundError(Exception):
 
 class BatchBusyError(Exception):
     pass
+
+
+class IdempotencyConflictError(Exception):
+    pass
+
+
+class BatchCompletedError(Exception):
+    pass

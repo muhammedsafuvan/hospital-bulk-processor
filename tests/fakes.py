@@ -26,3 +26,6 @@ class FakeGateway:
 
     async def activate(self, batch_id: UUID) -> None:
         return None
+
+    async def delete_batch(self, batch_id: UUID) -> None:
+        self.records.clear()

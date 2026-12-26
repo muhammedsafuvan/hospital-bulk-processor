@@ -36,3 +36,15 @@ async def test_failed_batch_can_be_resumed() -> None:
 
     assert batch.status is BatchStatus.COMPLETED
     assert len(gateway.records) == 2
+
+
+async def test_rollback_removes_partial_batch() -> None:
+    gateway = FakeGateway()
+    gateway.reject = {"B"}
+    service = make_service(gateway)
+    batch = await service.process(service.submit(ROWS))
+
+    await service.rollback(batch.id)
+
+    assert batch.status is BatchStatus.ROLLED_BACK
+    assert gateway.records == []

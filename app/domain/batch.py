@@ -10,12 +10,14 @@ class RowStatus(str, Enum):
     CREATED = "created"
     ACTIVATED = "created_and_activated"
     FAILED = "failed"
+    ROLLED_BACK = "rolled_back"
 
 
 class BatchStatus(str, Enum):
     PROCESSING = "processing"
     COMPLETED = "completed"
     FAILED = "failed"
+    ROLLED_BACK = "rolled_back"
 
 
 @dataclass(slots=True)

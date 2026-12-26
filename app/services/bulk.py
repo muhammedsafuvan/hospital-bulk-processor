@@ -1,15 +1,23 @@
 import asyncio
+import logging
+import random
 import time
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 from uuid import UUID
 
 from app.domain.batch import Batch, BatchStatus, Item, RowStatus
-from app.domain.exceptions import BatchBusyError, BatchNotFoundError, GatewayError
+from app.domain.exceptions import (
+    BatchBusyError,
+    BatchCompletedError,
+    BatchNotFoundError,
+    GatewayError,
+)
 from app.domain.models import HospitalRow
 from app.domain.ports import BatchRepository, DirectoryGateway
 
 T = TypeVar("T")
+log = logging.getLogger(__name__)
 
 
 class BulkService:
@@ -49,6 +57,26 @@ class BulkService:
                 item.retryable = True
         return batch
 
+    async def rollback(self, batch_id: UUID) -> Batch:
+        batch = self.get(batch_id)
+        if batch.status is BatchStatus.ROLLED_BACK:
+            return batch
+        if batch.status is BatchStatus.PROCESSING:
+            raise BatchBusyError
+        if batch.status is BatchStatus.COMPLETED:
+            raise BatchCompletedError
+        batch.status = BatchStatus.PROCESSING  # blocks a concurrent resume or rollback
+        try:
+            await self._retry(lambda: self._gateway.delete_batch(batch.id))
+        except BaseException:
+            batch.status = BatchStatus.FAILED
+            raise
+        for item in batch.items:
+            item.status, item.hospital_id, item.error = RowStatus.ROLLED_BACK, None, None
+        batch.status, batch.error = BatchStatus.ROLLED_BACK, None
+        log.info("batch rolled back", extra={"batch_id": batch.id})
+        return batch
+
     async def process(self, batch: Batch) -> Batch:
         if batch.status is not BatchStatus.PROCESSING:
             return batch
@@ -58,10 +86,23 @@ class BulkService:
             await self._activate(batch)
         except GatewayError as exc:
             batch.error = str(exc)
+        except Exception:
+            batch.error = "Internal processing error"
+            log.exception("batch crashed", extra={"batch_id": batch.id})
+            raise
         finally:
             batch.seconds += time.perf_counter() - started
             done = all(item.status is RowStatus.ACTIVATED for item in batch.items)
             batch.status = BatchStatus.COMPLETED if done else BatchStatus.FAILED
+            log.info(
+                "batch finished",
+                extra={
+                    "batch_id": batch.id,
+                    "status": batch.status.value,
+                    "duration_ms": round(batch.seconds * 1000),
+                    "error": batch.error,
+                },
+            )
         return batch
 
     async def _create_all(self, batch: Batch) -> None:
@@ -72,7 +113,8 @@ class BulkService:
             if not todo:
                 return
             if attempt:
-                await asyncio.sleep(self._backoff * 2 ** (attempt - 1))
+                log.warning("retrying rows", extra={"batch_id": batch.id, "attempt": attempt})
+                await asyncio.sleep(random.uniform(0, self._backoff * 2 ** (attempt - 1)))
             batch.attempted = True
             await asyncio.gather(*(self._create(item, batch.id) for item in todo))
         await self._reconcile(batch)
@@ -85,6 +127,10 @@ class BulkService:
             except GatewayError as exc:
                 item.status, item.error = RowStatus.FAILED, str(exc)
                 item.retryable = exc.retryable
+                log.warning(
+                    "row failed",
+                    extra={"batch_id": batch_id, "row": item.data.row, "error": str(exc)},
+                )
 
     async def _reconcile(self, batch: Batch) -> None:
         missing = [i for i in batch.items if i.status is not RowStatus.CREATED]
@@ -125,5 +171,6 @@ class BulkService:
             except GatewayError as exc:
                 if not exc.retryable:
                     raise
-                await asyncio.sleep(self._backoff * 2**attempt)
+                log.warning("retrying call", extra={"attempt": attempt + 1, "error": str(exc)})
+                await asyncio.sleep(random.uniform(0, self._backoff * 2**attempt))
         return await call()

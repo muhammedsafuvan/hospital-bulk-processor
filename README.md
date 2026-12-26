@@ -26,7 +26,9 @@ batch only after every record has been created.
 - Bulk creation from CSV with concurrent upstream calls
 - CSV validation endpoint that creates nothing
 - Progress polling for background uploads
-- Resume for failed batches
+- Resume or roll back failed batches
+- Idempotent uploads and double submit protection
+- Structured JSON logs
 - Retries with exponential backoff, checking the batch first to avoid duplicates
 
 ## Architecture
@@ -170,6 +172,7 @@ City Care,45 Park Street,
 | POST | `/hospitals/bulk` | Create and activate hospitals |
 | GET | `/hospitals/bulk/{batch_id}` | Progress and results |
 | POST | `/hospitals/bulk/{batch_id}/resume` | Retry a failed batch |
+| DELETE | `/hospitals/bulk/{batch_id}` | Roll back a failed batch |
 
 The examples below use:
 
@@ -278,6 +281,34 @@ curl -X POST $BASE/hospitals/bulk/<batch_id>/resume
 Returns `200` with the batch, `404` if unknown, or `409` if it is still processing.
 Resuming a completed batch changes nothing.
 
+### DELETE /hospitals/bulk/{batch_id}
+
+Deletes the upstream records of a failed batch and marks it `rolled_back`.
+
+```bash
+curl -X DELETE $BASE/hospitals/bulk/<batch_id>
+```
+
+Returns `200`, `404` if unknown, `409` if processing or completed, or `502` if the
+upstream delete fails.
+
+### Idempotency
+
+`POST /hospitals/bulk` accepts an optional `Idempotency-Key` header (up to 128 characters).
+
+- Same key and same rows within 24 hours returns the original batch.
+- Same key with different rows returns `409`.
+- Without a key, identical rows within 60 seconds return the original batch.
+- Replays carry the header `Idempotent-Replayed: true`, and `202` if still processing.
+- A replayed failed batch is not retried. Use resume. A rolled back batch can be uploaded again.
+
+Settings: `BULK_IDEMPOTENCY_KEY_TTL_SECONDS` and `BULK_DUPLICATE_WINDOW_SECONDS`.
+
+## Logging
+
+The service writes JSON lines with the batch ID, row number, upstream status and
+duration where relevant. Hospital names, addresses and phones are not logged.
+
 ## Testing
 
 ### Automated
@@ -322,15 +353,18 @@ curl -X DELETE https://hospital-directory.onrender.com/hospitals/batch/<batch_id
 - Full validation before any network call
 - Permanent errors are not retried
 
+When repeating a benchmark, send a new `Idempotency-Key` each time.
+
 Measured with a 20 row CSV against the deployed Hospital Directory API:
 
 | Concurrency | Processing time |
 |---|---|
-| 5 | about 22 to 23 s |
-| 10 | 12.56 s |
-| 20 (default) | 7.23 s |
+| 1 | 101.18 s|
+| 5 | 20.52 s |
+| 10 | 10.6 s |
+| 20 (default) | 5.72 s |
 
-Going from 5 to 20 is roughly 3 times faster. A single upstream create took about
+Going from 5 to 20 is roughly 4 times faster. A single upstream create took about
 5.4 s, so upstream latency is the main cost. Sequential processing would take about
 108 s (an estimate, not measured). These are individual runs and will vary with
 upstream load.
@@ -339,6 +373,7 @@ upstream load.
 
 - Batch state is in memory. A restart loses it, so run a single worker.
 - Background tasks run inside the web process and do not survive a restart.
+- Idempotency state is in memory and not shared between instances.
 - Reconciliation matches on name, address and phone because the upstream API has
   no idempotency key.
 - There is no authentication.

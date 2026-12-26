@@ -13,6 +13,9 @@ def parse_hospital_csv(content: bytes, *, max_rows: int, max_bytes: int) -> list
     if len(content) > max_bytes:
         raise _file_error(f"File exceeds {max_bytes} bytes")
 
+    if b"\x00" in content or content.startswith((b"%PDF-", b"PK\x03\x04")):
+        raise _file_error("File is binary, please upload a UTF-8 CSV")
+
     header, *body = _read_records(content)
     columns = _parse_header(header)
     records = [cells for cells in body if any(cell.strip() for cell in cells)]
