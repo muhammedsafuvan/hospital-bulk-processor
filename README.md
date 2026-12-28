@@ -4,7 +4,7 @@ A FastAPI service that accepts a CSV of hospitals, creates each one through the
 [Hospital Directory API](https://hospital-directory.onrender.com/docs), and activates the
 batch only after every record has been created.
 
-**Live URL:** `https://hospital-bulk-service.onrender.com/docs`
+**Live URL:** https://hospital-bulk-service.onrender.com/docs
 
 ## Contents
 
