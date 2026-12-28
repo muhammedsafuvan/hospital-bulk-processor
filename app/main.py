@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 
@@ -25,7 +25,7 @@ from app.services.idempotency import IdempotencyGuard
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings = get_settings()
     async with httpx.AsyncClient(
         base_url=settings.directory_api_base_url, timeout=settings.request_timeout_seconds

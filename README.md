@@ -4,7 +4,7 @@ A FastAPI service that accepts a CSV of hospitals, creates each one through the
 [Hospital Directory API](https://hospital-directory.onrender.com/docs), and activates the
 batch only after every record has been created.
 
-**Live URL:** `<add your Render URL here>`
+**Live URL:** `https://hospital-bulk-service.onrender.com/docs`
 
 ## Contents
 
@@ -357,17 +357,17 @@ When repeating a benchmark, send a new `Idempotency-Key` each time.
 
 Measured with a 20 row CSV against the deployed Hospital Directory API:
 
-| Concurrency | Processing time |
-|---|---|
-| 1 | 101.18 s|
-| 5 | 20.52 s |
-| 10 | 10.6 s |
-| 20 (default) | 5.72 s |
+| Concurrency | Processing time | Speedup |
+|---|---|---|
+| 1 (sequential) | 101.18 s | 1x |
+| 5 | 20.52 s | 4.9x |
+| 10 | 10.60 s | 9.5x |
+| 20 (default) | 5.72 s | 17.7x |
 
-Going from 5 to 20 is roughly 4 times faster. A single upstream create took about
-5.4 s, so upstream latency is the main cost. Sequential processing would take about
-108 s (an estimate, not measured). These are individual runs and will vary with
-upstream load.
+Running 20 requests concurrently is about 18 times faster than sequential processing,
+and about 3.6 times faster than a limit of 5. Sequential processing averaged about
+5 s per hospital, so upstream latency is the main cost. These are individual runs
+and will vary with upstream load.
 
 ## Limitations and next steps
 
@@ -377,9 +377,7 @@ upstream load.
 - Reconciliation matches on name, address and phone because the upstream API has
   no idempotency key.
 - There is no authentication.
-- The task limits files to 20 hospitals, although its sample response shows 25.
 
-Next steps: Redis or PostgreSQL storage, a task queue, resume locking and authentication.
 
 ## Troubleshooting
 
